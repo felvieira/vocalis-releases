@@ -2,7 +2,7 @@
 
 Instaladores e atualizações do Vocalis, app para gravar, transcrever e resumir reuniões no próprio computador.
 
-Ainda não há versão publicada. Quando houver, o instalador estará em [Releases](https://github.com/felvieira/vocalis-releases/releases).
+O instalador está em [Releases](https://github.com/felvieira/vocalis-releases/releases/latest).
 
 ## Requisitos
 
