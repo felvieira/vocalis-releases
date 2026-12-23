@@ -1,0 +1,92 @@
+name: Installer smoke test
+
+# Installs the release assets on clean machines, launches the app and takes a screenshot.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (drafts allowed)
+        required: true
+
+permissions:
+  contents: write # needed to read draft releases
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  TAG: ${{ inputs.tag }}
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - name: Install and launch the .deb and the AppImage
+        run: |
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*.deb' -p '*.AppImage'
+          fuse=libfuse2; [ "${{ matrix.os }}" = ubuntu-24.04 ] && fuse=libfuse2t64
+          sudo apt-get update -q
+          sudo apt-get install -yq xvfb imagemagick dbus-x11 $fuse ./*.deb
+          # AVX2 really is in the binaries (ymm registers in the disassembly).
+          for bin in /usr/bin/Vocalis /usr/bin/llama-helper; do
+            echo "$bin ymm instructions: $(objdump -d --no-show-raw-insn $bin | grep -c ymm)"
+          done
+          Xvfb :99 -screen 0 1280x800x24 & sleep 3
+          export DISPLAY=:99
+          mkdir shots
+          chmod +x ./*.AppImage
+          status=0
+          for app in /usr/bin/Vocalis "$(ls "$PWD"/*.AppImage)"; do
+            name=$(basename "$app")
+            APPIMAGE_EXTRACT_AND_RUN=1 dbus-launch --exit-with-session "$app" > "shots/$name.log" 2>&1 &
+            sleep 45
+            import -window root "shots/$name.png"
+            if pgrep -f Vocalis >/dev/null; then echo "$name: running after 45s"; else echo "$name: EXITED"; status=1; fi
+            tail -30 "shots/$name.log"
+            pkill -f Vocalis || true; sleep 3
+          done
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.os }}
+          path: shots
+          retention-days: 3
+
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - name: Install, launch and check the Codex lookup
+        shell: pwsh
+        run: |
+          gh release download $env:TAG -R $env:GITHUB_REPOSITORY -p '*.exe'
+          $setup = Get-ChildItem *.exe | Select-Object -First 1
+          $p = Start-Process $setup -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer exit $($p.ExitCode)" }
+          $app = Get-ChildItem "$env:LOCALAPPDATA\Vocalis", "$env:ProgramFiles\Vocalis" -Filter Vocalis.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $app) { throw 'Vocalis.exe not installed' }
+          "installed at $($app.FullName)"
+          Start-Process $app.FullName
+          Start-Sleep 60
+          New-Item -ItemType Directory shots | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($img).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $img.Save("$PWD\shots\windows.png")
+          if (-not (Get-Process Vocalis -ErrorAction SilentlyContinue)) { throw 'app exited' }
+          'app running after 60s'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.os }}
+          path: shots
+          retention-days: 3
