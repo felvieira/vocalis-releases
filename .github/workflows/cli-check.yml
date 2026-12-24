@@ -33,7 +33,7 @@ jobs:
             await sleep(2000);
             try { page = (await (await fetch('http://127.0.0.1:9222/json')).json()).find(t => t.type === 'page'); } catch {}
           }
-          if (!page) { const { execSync } = await import('node:child_process'); console.log(execSync('wmic process where "name=\'msedgewebview2.exe\'" get commandline').toString().slice(0, 1500)); throw new Error('no webview'); }
+          if (!page) { throw new Error('no webview'); }
           await sleep(8000);
           const ws = new WebSocket(page.webSocketDebuggerUrl);
           await new Promise(r => (ws.onopen = r));
@@ -59,8 +59,13 @@ jobs:
           $key = "HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
           New-Item $key -Force | Out-Null
           Set-ItemProperty $key -Name Vocalis.exe -Value "--remote-debugging-port=9222"
+          $m = $key -replace "^HKCU", "HKLM"
+          New-Item $m -Force | Out-Null
+          Set-ItemProperty $m -Name Vocalis.exe -Value "--remote-debugging-port=9222 --remote-allow-origins=*"
           Start-Process "$env:LOCALAPPDATA\Vocalis\Vocalis.exe"
           node drive.mjs
+          Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Select-Object -First 1 | ForEach-Object { "webview: " + $_.CommandLine }
+          netstat -ano | Select-String ":9222" | ForEach-Object { "netstat: $_" }
           Get-CimInstance Win32_Process | Where-Object CommandLine -Match 'codex|claude' | ForEach-Object { "process: $($_.Name) $($_.CommandLine)" }
           New-Item -ItemType Directory shots | Out-Null
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
