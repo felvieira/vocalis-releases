@@ -33,7 +33,7 @@ jobs:
             await sleep(2000);
             try { page = (await (await fetch('http://127.0.0.1:9222/json')).json()).find(t => t.type === 'page'); } catch {}
           }
-          if (!page) throw new Error('no webview');
+          if (!page) { const { execSync } = await import('node:child_process'); console.log(execSync('wmic process where "name=\'msedgewebview2.exe\'" get commandline').toString().slice(0, 1500)); throw new Error('no webview'); }
           await sleep(8000);
           const ws = new WebSocket(page.webSocketDebuggerUrl);
           await new Promise(r => (ws.onopen = r));
@@ -56,6 +56,9 @@ jobs:
           ws.close();
           '@ | Set-Content drive.mjs
           $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+          $key = "HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+          New-Item $key -Force | Out-Null
+          Set-ItemProperty $key -Name Vocalis.exe -Value "--remote-debugging-port=9222"
           Start-Process "$env:LOCALAPPDATA\Vocalis\Vocalis.exe"
           node drive.mjs
           Get-CimInstance Win32_Process | Where-Object CommandLine -Match 'codex|claude' | ForEach-Object { "process: $($_.Name) $($_.CommandLine)" }
