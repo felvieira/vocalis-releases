@@ -34,6 +34,9 @@ jobs:
           for bin in /usr/bin/Vocalis /usr/bin/llama-helper; do
             echo "$bin ymm instructions: $(objdump -d --no-show-raw-insn $bin | grep -c ymm)"
           done
+          # The licence server's public key must be inside, never the test fixtures one.
+          grep -aq -- '86mTbK5tiOeL9nZmpJE2RUadvy6VxOHtIxds5awr9ZY' /usr/bin/Vocalis || { echo 'production licence key missing'; exit 1; }
+          ! grep -aq -- 'rU95Oio5_yddZukT8kJQ5yeVY53YLBkMtJEaGUet_JA' /usr/bin/Vocalis || { echo 'TEST licence key embedded'; exit 1; }
           Xvfb :99 -screen 0 1280x800x24 & sleep 3
           export DISPLAY=:99
           mkdir shots
@@ -74,6 +77,10 @@ jobs:
           $app = Get-ChildItem "$env:LOCALAPPDATA\Vocalis", "$env:ProgramFiles\Vocalis" -Filter Vocalis.exe -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $app) { throw 'Vocalis.exe not installed' }
           "installed at $($app.FullName)"
+          $bytes = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($app.FullName))
+          if (-not $bytes.Contains('86mTbK5tiOeL9nZmpJE2RUadvy6VxOHtIxds5awr9ZY')) { throw 'production licence key missing' }
+          if ($bytes.Contains('rU95Oio5_yddZukT8kJQ5yeVY53YLBkMtJEaGUet_JA')) { throw 'TEST licence key embedded' }
+          'licence key: production'
           Start-Process $app.FullName
           Start-Sleep 60
           New-Item -ItemType Directory shots | Out-Null
