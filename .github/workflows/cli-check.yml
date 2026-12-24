@@ -1,0 +1,73 @@
+name: Subscription CLI check (Windows)
+
+# Installs the app plus the Codex and Claude CLIs, then drives the app's own commands.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag
+        required: true
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Install the app and both CLIs
+        shell: pwsh
+        run: |
+          gh release download $env:TAG -R $env:GITHUB_REPOSITORY -p '*.exe'
+          $p = Start-Process (Get-ChildItem *.exe)[0] -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer exit $($p.ExitCode)" }
+          npm install -g @openai/codex @anthropic-ai/claude-code
+      - name: Drive the app
+        shell: pwsh
+        run: |
+          @'
+          const sleep = ms => new Promise(r => setTimeout(r, ms));
+          let page;
+          for (let i = 0; i < 60 && !page; i++) {
+            await sleep(2000);
+            try { page = (await (await fetch('http://127.0.0.1:9222/json')).json()).find(t => t.type === 'page'); } catch {}
+          }
+          if (!page) throw new Error('no webview');
+          await sleep(8000);
+          const ws = new WebSocket(page.webSocketDebuggerUrl);
+          await new Promise(r => (ws.onopen = r));
+          let id = 0;
+          const run = (cmd, args = {}) => new Promise(resolve => {
+            const me = ++id;
+            ws.addEventListener('message', function on(e) {
+              const m = JSON.parse(e.data);
+              if (m.id !== me) return;
+              ws.removeEventListener('message', on);
+              resolve(m.result?.result?.value);
+            });
+            ws.send(JSON.stringify({ id: me, method: 'Runtime.evaluate', params: { awaitPromise: true, returnByValue: true,
+              expression: `window.__TAURI_INTERNALS__.invoke(${JSON.stringify(cmd)}, ${JSON.stringify(args)}).then(v => 'OK ' + JSON.stringify(v), e => 'ERR ' + String(e))` } }));
+          });
+          console.log('claude status:', await run('claude_cli_get_status'));
+          console.log('codex models:', await run('api_list_codex_models'));
+          for (const tool of ['codex', 'claude']) console.log(tool, 'login terminal:', await run('open_cli_terminal', { tool, action: 'login' }));
+          await sleep(20000);
+          ws.close();
+          '@ | Set-Content drive.mjs
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+          Start-Process "$env:LOCALAPPDATA\Vocalis\Vocalis.exe"
+          node drive.mjs
+          Get-CimInstance Win32_Process | Where-Object CommandLine -Match 'codex|claude' | ForEach-Object { "process: $($_.Name) $($_.CommandLine)" }
+          New-Item -ItemType Directory shots | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($img).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $img.Save("$PWD\shots\login.png")
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cli-check
+          path: shots
+          retention-days: 3
