@@ -1,0 +1,61 @@
+name: Recording and transcription check
+
+# Installs the app, plays speech into a virtual sound card, records it and prints the transcript.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (drafts allowed)
+        required: true
+      token:
+        description: Short-lived licence token for the device "ci-runner"
+        required: true
+
+permissions:
+  contents: write # needed to read draft releases
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  TAG: ${{ inputs.tag }}
+  LICENSE_TOKEN: ${{ inputs.token }}
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: LABSN/sound-ci-helpers@v1
+      - name: Record and transcribe
+        shell: pwsh
+        run: |
+          gh release download $env:TAG -R $env:GITHUB_REPOSITORY -p '*.exe'
+          $p = Start-Process (Get-ChildItem *.exe)[0] -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer exit $($p.ExitCode)" }
+          New-Item -ItemType Directory "$env:LOCALAPPDATA\Vocalis\data" -Force | Out-Null
+          @{ device_id = 'ci-runner'; key = $null; token = $env:LICENSE_TOKEN; account = $null; ended = $null } | ConvertTo-Json | Set-Content "$env:LOCALAPPDATA\Vocalis\data\license.json" -Encoding ascii
+          foreach ($hive in 'HKCU','HKLM') { $k = "${hive}:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"; New-Item $k -Force | Out-Null; Set-ItemProperty $k -Name Vocalis.exe -Value '--remote-debugging-port=9222 --remote-allow-origins=*' }
+          Start-Process "$env:LOCALAPPDATA\Vocalis\Vocalis.exe"
+          node test/cdp.mjs
+          Get-ChildItem -Recurse ([Environment]::GetFolderPath('MyMusic')), ([Environment]::GetFolderPath('MyDocuments')) -ErrorAction SilentlyContinue | Where-Object FullName -Match 'vocalis-recordings' | ForEach-Object { "file: $($_.FullName) $($_.Length)" }
+
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: LABSN/sound-ci-helpers@v1
+      - name: Record and transcribe
+        run: |
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*.deb'
+          sudo apt-get update -q
+          sudo apt-get install -yq xvfb webkit2gtk-driver espeak-ng pulseaudio-utils libasound2-plugins libopenblas0 ./*.deb
+          cargo install tauri-driver --locked -q
+          mkdir -p "$HOME/.local/share/Vocalis"
+          jq -n --arg t "$LICENSE_TOKEN" '{device_id:"ci-runner",key:null,token:$t,account:null,ended:null}' > "$HOME/.local/share/Vocalis/license.json"
+          pactl info | grep -E 'Default (Sink|Source)' || true
+          Xvfb :99 -screen 0 1280x800x24 & sleep 3
+          export DISPLAY=:99
+          tauri-driver > driver.log 2>&1 & sleep 3
+          python3 test/webdriver.py || { tail -50 driver.log; exit 1; }
+          find "$HOME" -path '*vocalis-recordings*' -type f -printf 'file: %p %s\n'
