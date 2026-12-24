@@ -44,9 +44,9 @@ jobs:
             APPIMAGE_EXTRACT_AND_RUN=1 dbus-launch --exit-with-session "$app" > "shots/$name.log" 2>&1 &
             sleep 45
             import -window root "shots/$name.png"
-            if pgrep -f Vocalis >/dev/null; then echo "$name: running after 45s"; else echo "$name: EXITED"; status=1; fi
+            if pgrep -x Vocalis >/dev/null; then echo "$name: running after 45s"; else echo "$name: EXITED"; status=1; fi
             tail -30 "shots/$name.log"
-            pkill -f Vocalis || true; sleep 3
+            pkill -x Vocalis || true; sleep 3
           done
           exit $status
       - uses: actions/upload-artifact@v4
@@ -64,7 +64,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
-      - name: Install, launch and check the Codex lookup
+      - name: Install, launch and screenshot
         shell: pwsh
         run: |
           gh release download $env:TAG -R $env:GITHUB_REPOSITORY -p '*.exe'
