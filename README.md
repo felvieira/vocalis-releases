@@ -5,8 +5,8 @@ Instaladores e atualizações do Vocalis, app para gravar, transcrever e resumir
 ## Downloads
 
 - **Mac** (versão estável): [releases/latest](https://github.com/felvieira/vocalis-releases/releases/latest)
-- **Windows x64** (pré-lançamento): [instalador .exe](https://github.com/felvieira/vocalis-releases/releases/download/v0.3.0-preview.2/Vocalis_0.3.0_x64-setup.exe)
-- **Linux x64** (pré-lançamento): [AppImage](https://github.com/felvieira/vocalis-releases/releases/download/v0.3.0-preview.2/Vocalis_0.3.0_amd64.AppImage) ou [.deb](https://github.com/felvieira/vocalis-releases/releases/download/v0.3.0-preview.2/Vocalis_0.3.0_amd64.deb)
+- **Windows x64** (pré-lançamento): [instalador .exe](https://github.com/felvieira/vocalis-releases/releases/download/v0.3.1-preview.1/Vocalis_0.3.1_x64-setup.exe)
+- **Linux x64** (pré-lançamento): [AppImage](https://github.com/felvieira/vocalis-releases/releases/download/v0.3.1-preview.1/Vocalis_0.3.1_amd64.AppImage) ou [.deb](https://github.com/felvieira/vocalis-releases/releases/download/v0.3.1-preview.1/Vocalis_0.3.1_amd64.deb)
 
 As versões de Windows e Linux ainda não foram validadas em uso real. Não dependa delas em reuniões importantes.
 
@@ -34,8 +34,8 @@ Execute o `.exe`. O instalador não tem assinatura de editor; o Windows pode mos
 
 ## Como instalar no Linux
 
-- AppImage: `chmod +x Vocalis_0.3.0_amd64.AppImage` e execute o arquivo.
-- Debian/Ubuntu: `sudo apt install ./Vocalis_0.3.0_amd64.deb`.
+- AppImage: `chmod +x Vocalis_0.3.1_amd64.AppImage` e execute o arquivo.
+- Debian/Ubuntu: `sudo apt install ./Vocalis_0.3.1_amd64.deb`.
 
 ## Conferência
 
